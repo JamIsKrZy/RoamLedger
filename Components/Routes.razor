@@ -1,0 +1,14 @@
+﻿<Router AppAssembly="typeof(Program).Assembly" NotFoundPage="typeof(Pages.NotFound)">
+    <Found Context="routeData">
+        <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
+            <NotAuthorized>
+                <div class="mx-auto max-w-lg rounded-md bg-white p-8 text-center shadow-xs">
+                    <h1 class="text-xl font-bold text-slate-900">Sign in to continue</h1>
+                    <p class="mt-2 text-sm text-slate-600">Sign in to access your travel plans, or use an administrator account for restricted tools.</p>
+                    <a href="/login" class="mt-5 inline-flex rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">Sign in</a>
+                </div>
+            </NotAuthorized>
+        </AuthorizeRouteView>
+        <FocusOnNavigate RouteData="routeData" Selector="h1" />
+    </Found>
+</Router>

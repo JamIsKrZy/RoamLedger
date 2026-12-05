@@ -1,0 +1,20 @@
+<span class="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium @ToneClasses @Class">
+    @ChildContent
+</span>
+
+@code {
+    [Parameter] public string Tone { get; set; } = "slate";
+    [Parameter] public string Class { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private string ToneClasses => Tone switch
+    {
+        "emerald" => "bg-emerald-50 text-emerald-700",
+        "amber" => "bg-amber-50 text-amber-800",
+        "rose" => "bg-rose-50 text-rose-700",
+        "blue" => "bg-blue-50 text-blue-700",
+        "indigo" => "bg-indigo-50 text-indigo-700",
+        "violet" => "bg-violet-50 text-violet-700",
+        _ => "bg-slate-100 text-slate-700"
+    };
+}

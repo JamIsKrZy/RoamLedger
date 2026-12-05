@@ -1,0 +1,105 @@
+@page "/admin"
+@attribute [Authorize(Roles = "Admin")]
+@inject IUserAuthRepository AuthRepository
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Admin — RoamLedger</PageTitle>
+
+<div class="space-y-5">
+    <div>
+        <h1 class="text-xl font-bold text-slate-900">User administration</h1>
+        <p class="mt-1 text-sm text-slate-500">Review registered accounts and manage administrator access.</p>
+    </div>
+    @if (!string.IsNullOrEmpty(_error))
+    {
+        <p role="alert" class="rounded-md bg-rose-50 px-4 py-3 text-sm text-rose-700">@_error</p>
+    }
+    <div class="overflow-x-auto rounded-md bg-white shadow-xs">
+        <table class="min-w-full divide-y divide-slate-100 text-sm">
+            <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                <tr>
+                    <th class="px-4 py-3">Account</th>
+                    <th class="px-4 py-3">Role</th>
+                    <th class="px-4 py-3">Trips</th>
+                    <th class="px-4 py-3">Joined</th>
+                    <th class="px-4 py-3 text-right">Actions</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+                @foreach (var user in _users)
+                {
+                    <tr>
+                        <td class="px-4 py-3">
+                            <div class="font-semibold text-slate-900">@user.DisplayName</div>
+                            <div class="text-xs text-slate-500">@user.Email</div>
+                        </td>
+                        <td class="px-4 py-3">@user.Role</td>
+                        <td class="px-4 py-3">@user.TripCount</td>
+                        <td class="px-4 py-3">@user.CreatedAt.ToLocalTime().ToString("MMM d, yyyy")</td>
+                        <td class="px-4 py-3 text-right">
+                            @if (user.Id != _currentUserId)
+                            {
+                                <button type="button" @onclick="() => ToggleRoleAsync(user)"
+                                        class="rounded-md bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200">
+                                    @(user.Role == UserRole.Admin ? "Make user" : "Make admin")
+                                </button>
+                                <button type="button" @onclick="() => DeleteUserAsync(user)"
+                                        class="ml-1 rounded-md bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100">
+                                    Delete
+                                </button>
+                            }
+                            else
+                            {
+                                <span class="text-xs text-slate-400">You</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@code {
+    private List<AdminUserSummary> _users = [];
+    private Guid _currentUserId;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        _currentUserId = AuthClaimsHelper.Extract(state.User).UserId;
+        await LoadUsersAsync();
+    }
+
+    private async Task LoadUsersAsync() => _users = await AuthRepository.GetAllUsersAdminAsync();
+
+    private async Task ToggleRoleAsync(AdminUserSummary user)
+    {
+        _error = null;
+        var role = user.Role == UserRole.Admin ? UserRole.User : UserRole.Admin;
+        try
+        {
+            await AuthRepository.UpdateUserRoleAsync(user.Id, role);
+            await LoadUsersAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task DeleteUserAsync(AdminUserSummary user)
+    {
+        _error = null;
+        try
+        {
+            await AuthRepository.DeleteUserAsync(user.Id);
+            await LoadUsersAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+}

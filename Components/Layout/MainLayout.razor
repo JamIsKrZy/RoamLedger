@@ -1,0 +1,104 @@
+﻿@inherits LayoutComponentBase
+@inject Microsoft.Extensions.Options.IOptions<RoamLedger.Infrastructure.Options.DatabaseOptions> DbOptions
+
+<div class="min-h-screen flex flex-col bg-slate-100/70 text-slate-900">
+    <!-- Top Application Bar -->
+    <header class="sticky top-0 z-30 bg-white/90 shadow-2xs backdrop-blur-md">
+        <div class="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
+            <div class="flex items-center gap-6">
+                <a href="" class="flex items-center gap-2.5 text-slate-900 no-underline group">
+                    <div class="flex h-9 w-9 items-center justify-center rounded-md bg-blue-600 text-white shadow-xs transition group-hover:bg-blue-700">
+                        <RlIcon Name="compass" Class="w-5 h-5" />
+                    </div>
+                    <div>
+                        <span class="text-base font-bold tracking-tight text-slate-900">RoamLedger</span>
+                        <span class="hidden sm:block text-[11px] font-medium text-slate-500 leading-none">Time-Checked Travel &amp; Budget Planner</span>
+                    </div>
+                </a>
+
+                <nav class="hidden md:flex items-center gap-1">
+                    <NavLink href="" Match="NavLinkMatch.All"
+                             ActiveClass="bg-blue-50 text-blue-700"
+                             class="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900">
+                        <RlIcon Name="calendar" Class="w-4 h-4" />
+                        Trip Workspace
+                    </NavLink>
+                    <NavLink href="trips"
+                             ActiveClass="bg-blue-50 text-blue-700"
+                             class="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900">
+                        <RlIcon Name="globe" Class="w-4 h-4" />
+                        All Trips
+                    </NavLink>
+                    <AuthorizeView Roles="Admin" Context="adminState">
+                        <NavLink href="packing-matrix"
+                                 ActiveClass="bg-blue-50 text-blue-700"
+                                 class="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900">
+                            <RlIcon Name="sliders" Class="w-4 h-4" />
+                            Packing Matrix Rules
+                        </NavLink>
+                    </AuthorizeView>
+                </nav>
+            </div>
+
+            <div class="flex items-center gap-2.5">
+                <AuthorizeView>
+                    <Authorized Context="authState">
+                        <span class="hidden text-xs font-medium text-slate-600 sm:inline">@authState.User.Identity?.Name</span>
+                        <a href="/guide" class="inline-flex items-center gap-1.5 rounded-md bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100">
+                            <RlIcon Name="book-open" Class="w-4 h-4" />
+                            Guide
+                        </a>
+                        <AuthorizeView Roles="Admin" Context="adminState">
+                            <a href="/admin" class="inline-flex items-center rounded-md px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Admin</a>
+                        </AuthorizeView>
+                        <form action="/auth/logout" method="post">
+                            <button type="submit" class="rounded-md px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Sign out</button>
+                        </form>
+                    </Authorized>
+                    <NotAuthorized>
+                        <a href="/login" class="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700">Sign in</a>
+                        <a href="/register" class="rounded-md px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Create account</a>
+                    </NotAuthorized>
+                </AuthorizeView>
+                @{
+                    var isSupabase = string.Equals(DbOptions.Value.Provider, "Supabase", StringComparison.OrdinalIgnoreCase);
+                }
+                <span class="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium @(isSupabase ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-700")"
+                      title="Active database provider configured via Dependency Injection">
+                    <RlIcon Name="database" Class="w-3.5 h-3.5" />
+                    <span>@(isSupabase ? "Supabase PG" : "Local Docker PG")</span>
+                </span>
+            </div>
+        </div>
+
+        <!-- Mobile nav -->
+        <div class="flex md:hidden border-t border-slate-100 px-4 py-2 gap-2 overflow-x-auto">
+            <NavLink href="" Match="NavLinkMatch.All" ActiveClass="bg-blue-50 text-blue-700"
+                     class="rounded-md px-2.5 py-1 text-xs font-medium text-slate-600 whitespace-nowrap">Workspace</NavLink>
+            <NavLink href="trips" ActiveClass="bg-blue-50 text-blue-700"
+                     class="rounded-md px-2.5 py-1 text-xs font-medium text-slate-600 whitespace-nowrap">All Trips</NavLink>
+            <AuthorizeView>
+                <Authorized Context="mobileAuth">
+                    <AuthorizeView Roles="Admin">
+                        <NavLink href="packing-matrix" ActiveClass="bg-blue-50 text-blue-700"
+                                 class="rounded-md px-2.5 py-1 text-xs font-medium text-slate-600 whitespace-nowrap">Packing Rules</NavLink>
+                    </AuthorizeView>
+                    <NavLink href="guide" ActiveClass="bg-blue-50 text-blue-700"
+                             class="rounded-md px-2.5 py-1 text-xs font-medium text-slate-600 whitespace-nowrap">Guide</NavLink>
+                </Authorized>
+            </AuthorizeView>
+        </div>
+    </header>
+
+    <main class="flex-1">
+        <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+            @Body
+        </div>
+    </main>
+</div>
+
+<div id="blazor-error-ui" data-nosnippet class="hidden fixed bottom-4 right-4 z-50 rounded-md bg-rose-50 px-4 py-3 text-sm text-rose-800 shadow-lg">
+    An unhandled error has occurred.
+    <a href="." class="ml-2 font-semibold underline">Reload</a>
+    <span class="dismiss ml-2 cursor-pointer font-bold">✕</span>
+</div>

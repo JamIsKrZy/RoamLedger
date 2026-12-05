@@ -1,0 +1,508 @@
+<div class="space-y-5">
+    <!-- Schedule Validation Status Banner -->
+    @if (Audit.OverlapCount > 0 || Audit.TightGapCount > 0 || Audit.InvalidCount > 0)
+    {
+        <div class="rounded-md @(Audit.OverlapCount > 0 || Audit.InvalidCount > 0 ? "bg-rose-50" : "bg-amber-50") p-4 shadow-xs">
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div class="flex items-start gap-3">
+                    <span class="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md @(Audit.OverlapCount > 0 ? "bg-rose-100 text-rose-700" : "bg-amber-100 text-amber-700")">
+                        <RlIcon Name="@(Audit.OverlapCount > 0 ? "alert-octagon" : "alert-triangle")" Class="w-4 h-4" />
+                    </span>
+                    <div>
+                        <h3 class="text-sm font-semibold text-slate-900">
+                            Schedule Validation Alerts:
+                            @if (Audit.OverlapCount > 0) { <span class="text-rose-700">@Audit.OverlapCount overlap(s)</span> }
+                            @if (Audit.OverlapCount > 0 && Audit.TightGapCount > 0) { <span> • </span> }
+                            @if (Audit.TightGapCount > 0) { <span class="text-amber-800">@Audit.TightGapCount tight gap(s)</span> }
+                        </h3>
+                        <p class="mt-0.5 text-xs text-slate-700">
+                            Default gap rule: @Trip.DefaultTightGapMinutes min general, @Trip.PostFlightBufferMinutes min after flight landings. Use quick-fix buttons below to shift or buffer items.
+                        </p>
+                    </div>
+                </div>
+                <button type="button" @onclick="() => OpenAddModal(SelectedDayId ?? Trip.Days.OrderBy(d => d.DayNumber).FirstOrDefault()?.Id)"
+                        class="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700">
+                    <RlIcon Name="plus" Class="w-4 h-4" />
+                    Add Schedule Item
+                </button>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="flex flex-col gap-3 rounded-md bg-emerald-50 p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+            <div class="flex items-center gap-3">
+                <span class="inline-flex h-8 w-8 items-center justify-center rounded-md bg-emerald-100 text-emerald-700">
+                    <RlIcon Name="check-circle" Class="w-4 h-4" />
+                </span>
+                <div>
+                    <div class="text-sm font-semibold text-emerald-950">Timeline Validated — Zero Overlaps or Tight Gaps</div>
+                    <div class="text-xs text-emerald-800">All @Audit.TotalItems scheduled items respect your @Trip.DefaultTightGapMinutes min transition and @Trip.PostFlightBufferMinutes min post-flight rules.</div>
+                </div>
+            </div>
+            <button type="button" @onclick="() => OpenAddModal(SelectedDayId ?? Trip.Days.OrderBy(d => d.DayNumber).FirstOrDefault()?.Id)"
+                    class="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700">
+                <RlIcon Name="plus" Class="w-4 h-4" />
+                Add Schedule Item
+            </button>
+        </div>
+    }
+
+    <!-- Day Filter Pills -->
+    <div class="flex flex-wrap items-center gap-2">
+        <button type="button" @onclick="() => SelectedDayId = null"
+                class="rounded-md px-3.5 py-1.5 text-xs font-semibold transition @(SelectedDayId is null ? "bg-slate-900 text-white" : "bg-white text-slate-600 shadow-2xs hover:bg-slate-100")">
+            All Days (@Trip.Days.Count)
+        </button>
+        @foreach (var dayAnalysis in Audit.Days)
+        {
+            var day = dayAnalysis.Day;
+            var isSelected = SelectedDayId == day.Id;
+            var hasWarn = dayAnalysis.OverlapCount > 0 || dayAnalysis.TightGapCount > 0 || dayAnalysis.InvalidCount > 0;
+            <button type="button" @onclick="() => SelectedDayId = day.Id"
+                    class="inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition @(isSelected ? "bg-blue-600 text-white" : "bg-white text-slate-700 shadow-2xs hover:bg-slate-100")">
+                <span>Day @day.DayNumber</span>
+                <span class="opacity-75">(@day.Date.ToString("MMM d"))</span>
+                @if (dayAnalysis.OverlapCount > 0)
+                {
+                    <span class="h-2 w-2 rounded-full bg-rose-500"></span>
+                }
+                else if (hasWarn)
+                {
+                    <span class="h-2 w-2 rounded-full bg-amber-400"></span>
+                }
+            </button>
+        }
+    </div>
+
+    <!-- Day-by-Day Hierarchy Cards -->
+    <div class="space-y-6">
+        @foreach (var dayAnalysis in Audit.Days.Where(d => SelectedDayId is null || d.Day.Id == SelectedDayId))
+        {
+            var day = dayAnalysis.Day;
+            var dayTotalCost = dayAnalysis.OrderedItems.Sum(i => i.EstimatedCost);
+
+            <section class="overflow-hidden rounded-md bg-white shadow-xs">
+                <div class="flex flex-col gap-2 border-b border-slate-100 bg-slate-50/70 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="inline-flex items-center rounded-md bg-slate-900 px-2 py-0.5 text-xs font-bold text-white">DAY @day.DayNumber</span>
+                            <h3 class="text-base font-semibold text-slate-900">@day.Date.ToString("dddd, MMM d, yyyy")</h3>
+                            @if (!string.IsNullOrWhiteSpace(day.LocationCity))
+                            {
+                                <span class="inline-flex items-center gap-1 text-xs font-medium text-slate-600">
+                                    <RlIcon Name="map-pin" Class="w-3.5 h-3.5 text-slate-400" />
+                                    @day.LocationCity
+                                </span>
+                            }
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(day.Summary))
+                        {
+                            <p class="mt-1 text-xs text-slate-500">@day.Summary</p>
+                        }
+                    </div>
+                    <div class="flex items-center gap-2">
+                        @if (dayTotalCost > 0)
+                        {
+                            <RlBadge Tone="slate">Est. @dayTotalCost.ToString("N0") @Trip.Currency</RlBadge>
+                        }
+                        <button type="button" @onclick="() => OpenAddModal(day.Id)"
+                                class="inline-flex items-center gap-1 rounded-md bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-blue-50 hover:text-blue-700">
+                            <RlIcon Name="plus" Class="w-3.5 h-3.5" />
+                            Add to Day @day.DayNumber
+                        </button>
+                    </div>
+                </div>
+
+                <div class="p-5">
+                    @if (dayAnalysis.OrderedItems.Count == 0)
+                    {
+                        <RlEmptyState Icon="calendar"
+                                      Title="@($"No events planned for Day {day.DayNumber}")"
+                                      Description="Add flights, transit, lodging check-ins, or activities to validate gaps and auto-generate packing gear.">
+                            <ActionContent>
+                                <button type="button" @onclick="() => OpenAddModal(day.Id)"
+                                        class="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700">
+                                    <RlIcon Name="plus" Class="w-4 h-4" />
+                                    Add First Event
+                                </button>
+                            </ActionContent>
+                        </RlEmptyState>
+                    }
+                    else
+                    {
+                        <div class="space-y-2.5">
+                            @for (int idx = 0; idx < dayAnalysis.OrderedItems.Count; idx++)
+                            {
+                                var item = dayAnalysis.OrderedItems[idx];
+
+                                @* Show Gap Check connector BEFORE item (comparing previous -> current) *@
+                                @if (idx > 0)
+                                {
+                                    var gap = dayAnalysis.Gaps.FirstOrDefault(g => g.NextItemId == item.Id);
+                                    if (gap is not null)
+                                    {
+                                        @if (gap.Severity == GapSeverity.Overlap)
+                                        {
+                                            <div class="ml-6 flex flex-col gap-2 rounded-md bg-rose-50 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+                                                <div class="flex items-center gap-2 text-xs font-medium text-rose-800">
+                                                    <RlIcon Name="alert-octagon" Class="w-4 h-4 shrink-0 text-rose-600" />
+                                                    <span>@gap.Message</span>
+                                                </div>
+                                                <button type="button"
+                                                        @onclick="() => QuickShiftAfterPreviousAsync(dayAnalysis.OrderedItems[idx - 1], item, gap.RecommendedMinGapMinutes)"
+                                                        class="inline-flex shrink-0 items-center gap-1 rounded-md bg-rose-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-rose-700">
+                                                    Shift to @dayAnalysis.OrderedItems[idx - 1].EndTime.AddMinutes(Math.Max(15, gap.RecommendedMinGapMinutes)).ToString("HH:mm")
+                                                </button>
+                                            </div>
+                                        }
+                                        else if (gap.Severity == GapSeverity.Tight)
+                                        {
+                                            <div class="ml-6 flex flex-col gap-2 rounded-md bg-amber-50 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+                                                <div class="flex items-center gap-2 text-xs font-medium text-amber-900">
+                                                    <RlIcon Name="alert-triangle" Class="w-4 h-4 shrink-0 text-amber-600" />
+                                                    <span>@gap.Message</span>
+                                                </div>
+                                                <button type="button"
+                                                        @onclick="() => QuickShiftAfterPreviousAsync(dayAnalysis.OrderedItems[idx - 1], item, gap.RecommendedMinGapMinutes)"
+                                                        class="inline-flex shrink-0 items-center gap-1 rounded-md bg-amber-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-amber-700">
+                                                    Push to @dayAnalysis.OrderedItems[idx - 1].EndTime.AddMinutes(gap.RecommendedMinGapMinutes).ToString("HH:mm") (+@(gap.RecommendedMinGapMinutes - gap.GapMinutes)m)
+                                                </button>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <div class="ml-8 flex items-center gap-2 py-0.5 text-[11px] font-medium text-slate-400">
+                                                <span class="h-3.5 w-px bg-slate-200"></span>
+                                                <RlIcon Name="clock" Class="w-3 h-3 text-emerald-500" />
+                                                <span>@gap.Message</span>
+                                            </div>
+                                        }
+                                    }
+                                }
+
+                                @* Item Row (sleek surface, no harsh border) *@
+                                var invalidCheck = dayAnalysis.Gaps.FirstOrDefault(g => g.Severity == GapSeverity.Invalid && g.PreviousItemId == item.Id);
+                                <div class="group relative flex flex-col gap-3 rounded-md @(invalidCheck is not null ? "bg-rose-50/70" : "bg-slate-50/70 hover:bg-slate-100/80") p-4 transition sm:flex-row sm:items-start sm:justify-between">
+                                    <div class="flex items-start gap-3.5">
+                                        <!-- Time Pill -->
+                                        <div class="w-24 shrink-0 rounded-md bg-white px-2.5 py-2 text-center shadow-2xs">
+                                            <div class="text-xs font-bold text-slate-900">@item.StartTime.ToString("HH:mm")</div>
+                                            <div class="text-[10px] font-medium text-slate-500">to @item.EndTime.ToString("HH:mm")</div>
+                                        </div>
+
+                                        <div class="space-y-1.5">
+                                            <div class="flex flex-wrap items-center gap-2">
+                                                <span class="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold @TypeBadgeClass(item.ItemType)">
+                                                    <RlIcon Name="@TypeIcon(item.ItemType)" Class="w-3 h-3" />
+                                                    @item.ItemType
+                                                </span>
+                                                <h4 class="text-sm font-semibold text-slate-900">@item.Title</h4>
+                                                @if (item.RequiresBooking)
+                                                {
+                                                    if (item.BookingReference is not null)
+                                                    {
+                                                        <RlBadge Tone="emerald">Ref: @item.BookingReference.ConfirmationCode</RlBadge>
+                                                    }
+                                                    else
+                                                    {
+                                                        <RlBadge Tone="amber">Needs Booking Ref</RlBadge>
+                                                    }
+                                                }
+                                            </div>
+
+                                            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+                                                @if (!string.IsNullOrWhiteSpace(item.Location))
+                                                {
+                                                    <span class="inline-flex items-center gap-1">
+                                                        <RlIcon Name="map-pin" Class="w-3.5 h-3.5 text-slate-400" />
+                                                        @item.Location
+                                                    </span>
+                                                }
+                                                @if (item.EstimatedCost > 0)
+                                                {
+                                                    <span class="font-medium text-slate-700">Est. @item.EstimatedCost.ToString("N0") @Trip.Currency</span>
+                                                }
+                                            </div>
+
+                                            @if (!string.IsNullOrWhiteSpace(item.Notes))
+                                            {
+                                                <p class="text-xs text-slate-600">@item.Notes</p>
+                                            }
+
+                                            @if (item.ActivityTags.Count > 0)
+                                            {
+                                                <div class="flex flex-wrap gap-1.5 pt-1">
+                                                    @foreach (var tag in item.ActivityTags)
+                                                    {
+                                                        <span class="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">#@tag</span>
+                                                    }
+                                                </div>
+                                            }
+
+                                            @if (invalidCheck is not null)
+                                            {
+                                                <p class="text-xs font-semibold text-rose-700">@invalidCheck.Message</p>
+                                            }
+                                        </div>
+                                    </div>
+
+                                    <div class="flex shrink-0 items-center gap-1.5">
+                                        <button type="button" @onclick="() => OpenEditModal(item)"
+                                                class="rounded-md bg-white p-1.5 text-slate-500 shadow-2xs transition hover:text-blue-600"
+                                                title="Edit item">
+                                            <RlIcon Name="edit" Class="w-4 h-4" />
+                                        </button>
+                                        <button type="button" @onclick="() => OnDeleteItem.InvokeAsync(item.Id)"
+                                                class="rounded-md bg-white p-1.5 text-slate-500 shadow-2xs transition hover:text-rose-600"
+                                                title="Delete item">
+                                            <RlIcon Name="trash" Class="w-4 h-4" />
+                                        </button>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </section>
+        }
+    </div>
+</div>
+
+<!-- Add / Edit Schedule Item Modal -->
+<RlModal IsOpen="_modalOpen"
+         Title="@(_isEditing ? "Edit Schedule Item" : "Add Schedule Item")"
+         Subtitle="Times are validated against adjacent items and flight arrivals."
+         OnClose="() => _modalOpen = false">
+    <ChildContent>
+        <div class="space-y-4">
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700">Trip Day</label>
+                    <select @bind="_formDayId" class="mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none">
+                        @foreach (var day in Trip.Days.OrderBy(d => d.DayNumber))
+                        {
+                            <option value="@day.Id">Day @day.DayNumber — @day.Date.ToString("MMM d") (@day.LocationCity)</option>
+                        }
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700">Type</label>
+                    <select @bind="_formItem.ItemType" class="mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none">
+                        @foreach (var t in Enum.GetValues<ScheduleItemType>())
+                        {
+                            <option value="@t">@t</option>
+                        }
+                    </select>
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-700">Title *</label>
+                <input @bind="_formItem.Title" placeholder="e.g., Arrive at Airport / Museum Entry / Hotel Check-in"
+                       class="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none" />
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700">Start Time</label>
+                    <input type="time" value="@_startTimeStr" @onchange="e => _startTimeStr = e.Value?.ToString() ?? _startTimeStr"
+                           class="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none" />
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700">End Time</label>
+                    <input type="time" value="@_endTimeStr" @onchange="e => _endTimeStr = e.Value?.ToString() ?? _endTimeStr"
+                           class="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none" />
+                </div>
+                <div class="col-span-2 sm:col-span-1">
+                    <label class="block text-xs font-semibold text-slate-700">Est. Cost (@Trip.Currency)</label>
+                    <input type="number" step="0.01" @bind="_formItem.EstimatedCost"
+                           class="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none" />
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-700">Location / Venue</label>
+                <input @bind="_formItem.Location" placeholder="e.g., Haneda Terminal 3 or Shibuya"
+                       class="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none" />
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-700">Activity Tags (Auto-drives Packing Matrix)</label>
+                <div class="mt-1.5 flex flex-wrap gap-1.5">
+                    @foreach (var tag in Enum.GetValues<ActivityTag>())
+                    {
+                        var active = _selectedTags.Contains(tag);
+                        <button type="button" @onclick="() => ToggleTag(tag)"
+                                class="rounded-md px-2.5 py-1 text-xs font-medium transition @(active ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200")">
+                            #@tag
+                        </button>
+                    }
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label class="flex items-center gap-2 rounded-md bg-slate-50 px-3 py-2.5 text-xs font-medium text-slate-700 cursor-pointer">
+                    <input type="checkbox" @bind="_formItem.RequiresBooking" class="rounded border-slate-300 text-blue-600" />
+                    <span>Requires confirmation code in Vault</span>
+                </label>
+
+                <div>
+                    <select @bind="_selectedBookingIdStr" class="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs focus:border-blue-500 focus:outline-none">
+                        <option value="">-- Link Vault Confirmation (optional) --</option>
+                        @foreach (var booking in Trip.Bookings)
+                        {
+                            <option value="@booking.Id">@booking.Title (@booking.ConfirmationCode)</option>
+                        }
+                    </select>
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-700">Notes</label>
+                <textarea rows="2" @bind="_formItem.Notes" class="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"></textarea>
+            </div>
+        </div>
+    </ChildContent>
+    <Footer>
+        <button type="button" @onclick="() => _modalOpen = false"
+                class="rounded-md bg-slate-100 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200">
+            Cancel
+        </button>
+        <button type="button" @onclick="SaveModalAsync"
+                class="rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700">
+            @(_isEditing ? "Save Changes" : "Add to Timeline")
+        </button>
+    </Footer>
+</RlModal>
+
+@code {
+    [Parameter, EditorRequired] public Trip Trip { get; set; } = default!;
+    [Parameter, EditorRequired] public TimelineAuditResult Audit { get; set; } = default!;
+    [Parameter] public EventCallback<ItineraryItem> OnSaveItem { get; set; }
+    [Parameter] public EventCallback<Guid> OnDeleteItem { get; set; }
+
+    private Guid? SelectedDayId { get; set; }
+    private bool _modalOpen;
+    private bool _isEditing;
+    private ItineraryItem _formItem = new();
+    private Guid _formDayId;
+    private string _startTimeStr = "09:00";
+    private string _endTimeStr = "11:00";
+    private string _selectedBookingIdStr = "";
+    private HashSet<ActivityTag> _selectedTags = [];
+
+    private void OpenAddModal(Guid? dayId)
+    {
+        _isEditing = false;
+        _formDayId = dayId ?? Trip.Days.OrderBy(d => d.DayNumber).First().Id;
+        _formItem = new ItineraryItem
+        {
+            Id = Guid.NewGuid(),
+            TripDayId = _formDayId,
+            ItemType = ScheduleItemType.Activity
+        };
+        _startTimeStr = "09:00";
+        _endTimeStr = "11:00";
+        _selectedBookingIdStr = "";
+        _selectedTags = [];
+        _modalOpen = true;
+    }
+
+    private void OpenEditModal(ItineraryItem item)
+    {
+        _isEditing = true;
+        _formDayId = item.TripDayId;
+        _formItem = new ItineraryItem
+        {
+            Id = item.Id,
+            TripDayId = item.TripDayId,
+            Title = item.Title,
+            ItemType = item.ItemType,
+            StartTime = item.StartTime,
+            EndTime = item.EndTime,
+            Location = item.Location,
+            Notes = item.Notes,
+            EstimatedCost = item.EstimatedCost,
+            RequiresBooking = item.RequiresBooking,
+            CustomMinGapAfterMinutes = item.CustomMinGapAfterMinutes,
+            BookingReferenceId = item.BookingReferenceId
+        };
+        _startTimeStr = item.StartTime.ToString("HH:mm");
+        _endTimeStr = item.EndTime.ToString("HH:mm");
+        _selectedBookingIdStr = item.BookingReferenceId?.ToString() ?? "";
+        _selectedTags = item.ActivityTags.ToHashSet();
+        _modalOpen = true;
+    }
+
+    private void ToggleTag(ActivityTag tag)
+    {
+        if (!_selectedTags.Add(tag))
+        {
+            _selectedTags.Remove(tag);
+        }
+    }
+
+    private async Task SaveModalAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_formItem.Title)) return;
+
+        if (TimeOnly.TryParse(_startTimeStr, out var st)) _formItem.StartTime = st;
+        if (TimeOnly.TryParse(_endTimeStr, out var et)) _formItem.EndTime = et;
+
+        _formItem.TripDayId = _formDayId;
+        _formItem.ActivityTags = _selectedTags.ToList();
+        _formItem.BookingReferenceId = Guid.TryParse(_selectedBookingIdStr, out var bid) ? bid : null;
+
+        await OnSaveItem.InvokeAsync(_formItem);
+        _modalOpen = false;
+    }
+
+    private async Task QuickShiftAfterPreviousAsync(ItineraryItem previous, ItineraryItem current, int requiredMinutes)
+    {
+        var duration = current.EndTime.ToTimeSpan() - current.StartTime.ToTimeSpan();
+        if (duration <= TimeSpan.Zero) duration = TimeSpan.FromMinutes(60);
+
+        var newStart = previous.EndTime.AddMinutes(Math.Max(15, requiredMinutes));
+        var newEnd = newStart.Add(duration);
+
+        var updated = new ItineraryItem
+        {
+            Id = current.Id,
+            TripDayId = current.TripDayId,
+            Title = current.Title,
+            ItemType = current.ItemType,
+            StartTime = newStart,
+            EndTime = newEnd,
+            Location = current.Location,
+            Notes = current.Notes,
+            ActivityTags = current.ActivityTags.ToList(),
+            EstimatedCost = current.EstimatedCost,
+            RequiresBooking = current.RequiresBooking,
+            CustomMinGapAfterMinutes = current.CustomMinGapAfterMinutes,
+            BookingReferenceId = current.BookingReferenceId
+        };
+
+        await OnSaveItem.InvokeAsync(updated);
+    }
+
+    private static string TypeIcon(ScheduleItemType type) => type switch
+    {
+        ScheduleItemType.Flight => "plane",
+        ScheduleItemType.Lodging => "hotel",
+        ScheduleItemType.Transit => "train",
+        ScheduleItemType.Dining => "utensils",
+        ScheduleItemType.Buffer => "clock",
+        _ => "sparkles"
+    };
+
+    private static string TypeBadgeClass(ScheduleItemType type) => type switch
+    {
+        ScheduleItemType.Flight => "bg-sky-50 text-sky-700",
+        ScheduleItemType.Lodging => "bg-violet-50 text-violet-700",
+        ScheduleItemType.Transit => "bg-teal-50 text-teal-700",
+        ScheduleItemType.Dining => "bg-orange-50 text-orange-700",
+        ScheduleItemType.Buffer => "bg-slate-200/70 text-slate-700",
+        _ => "bg-blue-50 text-blue-700"
+    };
+}

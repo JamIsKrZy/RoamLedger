@@ -1,0 +1,47 @@
+@if (IsOpen)
+{
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-xs" role="dialog" aria-modal="true">
+        <div class="w-full @MaxWidthClass overflow-hidden rounded-md bg-white shadow-2xl">
+            <div class="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+                <div>
+                    <h3 class="text-base font-semibold text-slate-900">@Title</h3>
+                    @if (!string.IsNullOrWhiteSpace(Subtitle))
+                    {
+                        <p class="mt-0.5 text-xs text-slate-500">@Subtitle</p>
+                    }
+                </div>
+                <button type="button" @onclick="OnClose"
+                        class="rounded-md p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600">
+                    <RlIcon Name="x" Class="w-5 h-5" />
+                </button>
+            </div>
+            <div class="max-h-[75vh] overflow-y-auto px-6 py-5">
+                @ChildContent
+            </div>
+            @if (Footer is not null)
+            {
+                <div class="flex items-center justify-end gap-2.5 bg-slate-50 px-6 py-3.5">
+                    @Footer
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public string? Subtitle { get; set; }
+    [Parameter] public string Size { get; set; } = "lg";
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public RenderFragment? Footer { get; set; }
+
+    private string MaxWidthClass => Size switch
+    {
+        "sm" => "max-w-md",
+        "md" => "max-w-lg",
+        "xl" => "max-w-2xl",
+        _ => "max-w-xl"
+    };
+}

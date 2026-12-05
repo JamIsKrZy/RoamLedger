@@ -1,0 +1,20 @@
+<div class="w-full">
+    <div class="h-2 w-full overflow-hidden rounded-md bg-slate-100">
+        <div class="h-full rounded-md transition-all duration-300 @FillClass"
+             style="width: @($"{Math.Clamp(Percent, 0, 100):0.#}%")"></div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public double Percent { get; set; }
+    [Parameter] public string Tone { get; set; } = "blue";
+
+    private string FillClass => Tone switch
+    {
+        "emerald" => "bg-emerald-500",
+        "amber" => "bg-amber-500",
+        "rose" => "bg-rose-500",
+        "indigo" => "bg-indigo-500",
+        _ => "bg-blue-600"
+    };
+}

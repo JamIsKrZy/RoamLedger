@@ -1,0 +1,236 @@
+<div class="space-y-5">
+    <!-- Auto-Packing Header Card -->
+    <div class="rounded-md bg-white p-5 shadow-xs">
+        <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div>
+                <div class="flex items-center gap-2">
+                    <h2 class="text-base font-semibold text-slate-900">Activity-Driven Auto-Packing Matrix</h2>
+                    <RlBadge Tone="indigo">@PackedCount / @Trip.PackingItems.Count Packed</RlBadge>
+                </div>
+                <p class="mt-1 text-xs text-slate-500">
+                    Packing items are automatically derived from your itinerary's activity tags while preserving packed state and custom additions.
+                </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2.5">
+                <button type="button" @onclick="() => OnSyncFromItinerary.InvokeAsync()"
+                        class="inline-flex items-center gap-1.5 rounded-md bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100">
+                    <RlIcon Name="refresh" Class="w-4 h-4" />
+                    Sync from Itinerary Tags
+                </button>
+                <button type="button" @onclick="OpenAddModal"
+                        class="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700">
+                    <RlIcon Name="plus" Class="w-4 h-4" />
+                    Add Custom Item
+                </button>
+            </div>
+        </div>
+
+        <div class="mt-4">
+            <RlProgressBar Percent="@PackedPercent" Tone="@(PackedPercent >= 90 ? "emerald" : PackedPercent >= 50 ? "blue" : "amber")" />
+        </div>
+
+        <!-- Detected Itinerary Tags -->
+        @if (DetectedTags.Count > 0)
+        {
+            <div class="mt-4 flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-3">
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mr-1">Active Matrix Triggers:</span>
+                @foreach (var tag in DetectedTags)
+                {
+                    <RlBadge Tone="indigo">#@tag</RlBadge>
+                }
+            </div>
+        }
+    </div>
+
+    <!-- Filter Controls -->
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap gap-1.5">
+            @foreach (var filter in _filters)
+            {
+                var active = _activeFilter == filter.Key;
+                <button type="button" @onclick="() => _activeFilter = filter.Key"
+                        class="rounded-md px-3 py-1.5 text-xs font-semibold transition @(active ? "bg-slate-900 text-white" : "bg-white text-slate-600 shadow-2xs hover:bg-slate-100")">
+                    @filter.Label
+                </button>
+            }
+        </div>
+        <a href="packing-matrix" class="text-xs font-semibold text-blue-600 hover:text-blue-700 hover:underline">
+            Customize Global Packing Rules →
+        </a>
+    </div>
+
+    <!-- Matrix Items Grouped by Category -->
+    @if (!FilteredItems.Any())
+    {
+        <RlEmptyState Icon="luggage"
+                      Title="No packing items match this filter"
+                      Description="Sync from your itinerary activity tags or add a custom packing item.">
+            <ActionContent>
+                <button type="button" @onclick="() => OnSyncFromItinerary.InvokeAsync()"
+                        class="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700">
+                    <RlIcon Name="refresh" Class="w-4 h-4" />
+                    Sync Auto-Packing Matrix
+                </button>
+            </ActionContent>
+        </RlEmptyState>
+    }
+    else
+    {
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            @foreach (var group in FilteredItems.GroupBy(p => p.Category).OrderBy(g => g.Key))
+            {
+                var groupPacked = group.Count(i => i.IsPacked);
+                <div class="rounded-md bg-white overflow-hidden shadow-xs">
+                    <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50/70 px-4 py-3">
+                        <h3 class="text-sm font-semibold text-slate-900">@FormatCategory(group.Key)</h3>
+                        <span class="text-xs font-semibold text-slate-500">@groupPacked / @group.Count()</span>
+                    </div>
+
+                    <div class="divide-y divide-slate-100">
+                        @foreach (var item in group)
+                        {
+                            <div class="flex items-start justify-between gap-3 px-4 py-3 transition hover:bg-slate-50/60">
+                                <label class="flex flex-1 items-start gap-3 cursor-pointer">
+                                    <input type="checkbox"
+                                           checked="@item.IsPacked"
+                                           @onchange="e => OnTogglePacked.InvokeAsync((item.Id, (bool)(e.Value ?? false)))"
+                                           class="mt-0.5 h-4 w-4 rounded-md border-slate-300 text-blue-600 focus:ring-blue-500" />
+                                    <div class="space-y-1">
+                                        <div class="flex flex-wrap items-center gap-1.5">
+                                            <span class="text-sm font-medium @(item.IsPacked ? "line-through text-slate-400" : "text-slate-900")">
+                                                @item.ItemName
+                                            </span>
+                                            <span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">×@item.Quantity</span>
+                                            @if (item.IsEssential)
+                                            {
+                                                <RlBadge Tone="rose">Essential</RlBadge>
+                                            }
+                                            @if (item.IsAutoGenerated)
+                                            {
+                                                <RlBadge Tone="indigo">Auto</RlBadge>
+                                            }
+                                        </div>
+                                        @if (!string.IsNullOrWhiteSpace(item.TriggeredBySummary))
+                                        {
+                                            <p class="text-[11px] text-slate-500">Driven by: @item.TriggeredBySummary</p>
+                                        }
+                                    </div>
+                                </label>
+
+                                <button type="button" @onclick="() => OnDeleteItem.InvokeAsync(item.Id)"
+                                        class="rounded-md p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                                        title="Remove item">
+                                    <RlIcon Name="trash" Class="w-3.5 h-3.5" />
+                                </button>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+<RlModal IsOpen="_modalOpen" Title="Add Custom Packing Item" Size="md" OnClose="() => _modalOpen = false">
+    <ChildContent>
+        <div class="space-y-4">
+            <div>
+                <label class="block text-xs font-semibold text-slate-700">Item Name *</label>
+                <input @bind="_newItem.ItemName" placeholder="e.g., Motion Sickness Tablets"
+                       class="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none" />
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700">Category</label>
+                    <select @bind="_newItem.Category" class="mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none">
+                        @foreach (var cat in Enum.GetValues<PackingCategory>())
+                        {
+                            <option value="@cat">@FormatCategory(cat)</option>
+                        }
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700">Quantity</label>
+                    <input type="number" min="1" @bind="_newItem.Quantity"
+                           class="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none" />
+                </div>
+            </div>
+            <label class="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                <input type="checkbox" @bind="_newItem.IsEssential" class="rounded-md border-slate-300 text-blue-600" />
+                <span>Mark as Essential (weighted 2× in Readiness Score)</span>
+            </label>
+        </div>
+    </ChildContent>
+    <Footer>
+        <button type="button" @onclick="() => _modalOpen = false" class="rounded-md bg-slate-100 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200">Cancel</button>
+        <button type="button" @onclick="SaveCustomItemAsync" class="rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700">Add Item</button>
+    </Footer>
+</RlModal>
+
+@code {
+    [Parameter, EditorRequired] public Trip Trip { get; set; } = default!;
+    [Parameter] public EventCallback OnSyncFromItinerary { get; set; }
+    [Parameter] public EventCallback<(Guid ItemId, bool IsPacked)> OnTogglePacked { get; set; }
+    [Parameter] public EventCallback<PackingItem> OnAddCustomItem { get; set; }
+    [Parameter] public EventCallback<Guid> OnDeleteItem { get; set; }
+
+    private string _activeFilter = "all";
+    private bool _modalOpen;
+    private PackingItem _newItem = new();
+
+    private readonly (string Key, string Label)[] _filters =
+    [
+        ("all", "All"),
+        ("unpacked", "Unpacked"),
+        ("essential", "Essentials"),
+        ("auto", "Auto-Matrix"),
+        ("packed", "Packed")
+    ];
+
+    private int PackedCount => Trip.PackingItems.Count(p => p.IsPacked);
+    private double PackedPercent => Trip.PackingItems.Count == 0 ? 0 : Math.Round((double)PackedCount / Trip.PackingItems.Count * 100, 1);
+
+    private List<ActivityTag> DetectedTags => Trip.Days
+        .SelectMany(d => d.Items)
+        .SelectMany(i => i.ItemType == ScheduleItemType.Flight ? i.ActivityTags.Append(ActivityTag.Flight) : i.ActivityTags)
+        .Distinct()
+        .OrderBy(t => t.ToString())
+        .ToList();
+
+    private IEnumerable<PackingItem> FilteredItems => _activeFilter switch
+    {
+        "unpacked" => Trip.PackingItems.Where(p => !p.IsPacked),
+        "essential" => Trip.PackingItems.Where(p => p.IsEssential),
+        "auto" => Trip.PackingItems.Where(p => p.IsAutoGenerated),
+        "packed" => Trip.PackingItems.Where(p => p.IsPacked),
+        _ => Trip.PackingItems
+    };
+
+    private void OpenAddModal()
+    {
+        _newItem = new PackingItem
+        {
+            Id = Guid.NewGuid(),
+            TripId = Trip.Id,
+            Quantity = 1,
+            Category = PackingCategory.ActivitySpecific,
+            IsAutoGenerated = false
+        };
+        _modalOpen = true;
+    }
+
+    private async Task SaveCustomItemAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_newItem.ItemName)) return;
+        await OnAddCustomItem.InvokeAsync(_newItem);
+        _modalOpen = false;
+    }
+
+    private static string FormatCategory(PackingCategory c) => c switch
+    {
+        PackingCategory.GearTech => "Gear & Tech",
+        PackingCategory.HealthSafety => "Health & Safety",
+        PackingCategory.ActivitySpecific => "Activity-Specific",
+        _ => c.ToString()
+    };
+}

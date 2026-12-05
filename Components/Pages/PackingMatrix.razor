@@ -1,0 +1,166 @@
+@page "/packing-matrix"
+@attribute [Authorize(Roles = "Admin")]
+@inject ITripWorkspaceRepository Repo
+
+<PageTitle>Auto-Packing Rules Matrix — RoamLedger</PageTitle>
+
+<div class="space-y-6">
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+            <h1 class="text-xl font-bold text-slate-900">Activity-Driven Auto-Packing Matrix</h1>
+            <p class="text-xs text-slate-500">Define which gear items are automatically added when an itinerary activity carries a given #ActivityTag.</p>
+        </div>
+        <button type="button" @onclick="OpenAddRuleModal"
+                class="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-blue-700">
+            <RlIcon Name="plus" Class="w-4 h-4" />
+            Add Matrix Rule
+        </button>
+    </div>
+
+    <!-- Tag Filter -->
+    <div class="flex flex-wrap gap-1.5">
+        <button type="button" @onclick='() => _tagFilter = ""'
+                class="rounded-md px-3 py-1.5 text-xs font-semibold transition @(string.IsNullOrEmpty(_tagFilter) ? "bg-slate-900 text-white" : "bg-white text-slate-600 shadow-2xs hover:bg-slate-100")">
+            All Tags (@_rules.Count)
+        </button>
+        @foreach (var tag in Enum.GetValues<ActivityTag>())
+        {
+            var count = _rules.Count(r => r.Tag == tag);
+            var active = _tagFilter == tag.ToString();
+            <button type="button" @onclick="() => _tagFilter = tag.ToString()"
+                    class="rounded-md px-3 py-1.5 text-xs font-semibold transition @(active ? "bg-indigo-600 text-white" : "bg-white text-slate-600 shadow-2xs hover:bg-slate-100")">
+                #@tag (@count)
+            </button>
+        }
+    </div>
+
+    <div class="rounded-md bg-white overflow-hidden shadow-xs">
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-slate-100 text-sm">
+                <thead class="bg-slate-50/70 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    <tr>
+                        <th class="px-5 py-3">Activity Tag</th>
+                        <th class="px-5 py-3">Auto-Added Item</th>
+                        <th class="px-5 py-3">Packing Category</th>
+                        <th class="px-5 py-3 text-center">Qty Rule</th>
+                        <th class="px-5 py-3 text-center">Essential</th>
+                        <th class="px-5 py-3 text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    @foreach (var rule in FilteredRules)
+                    {
+                        <tr class="hover:bg-slate-50/60">
+                            <td class="px-5 py-3"><RlBadge Tone="indigo">#@rule.Tag</RlBadge></td>
+                            <td class="px-5 py-3 font-medium text-slate-900">@rule.ItemName</td>
+                            <td class="px-5 py-3 text-xs text-slate-600">@rule.Category</td>
+                            <td class="px-5 py-3 text-center text-xs font-semibold text-slate-700">
+                                ×@rule.BaseQuantity @(rule.PerDay ? "/ active day" : "flat")
+                            </td>
+                            <td class="px-5 py-3 text-center">
+                                @if (rule.IsEssential)
+                                {
+                                    <RlBadge Tone="rose">Essential</RlBadge>
+                                }
+                                else
+                                {
+                                    <span class="text-xs text-slate-400">Standard</span>
+                                }
+                            </td>
+                            <td class="px-5 py-3 text-right">
+                                <button type="button" @onclick="() => DeleteRuleAsync(rule.Id)"
+                                        class="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600">
+                                    <RlIcon Name="trash" Class="w-4 h-4" />
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<RlModal IsOpen="_modalOpen" Title="Add Auto-Packing Matrix Rule" Size="md" OnClose="() => _modalOpen = false">
+    <ChildContent>
+        <div class="space-y-4">
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700">Activity Tag</label>
+                    <select @bind="_newRule.Tag" class="mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none">
+                        @foreach (var tag in Enum.GetValues<ActivityTag>())
+                        {
+                            <option value="@tag">#@tag</option>
+                        }
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700">Packing Category</label>
+                    <select @bind="_newRule.Category" class="mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none">
+                        @foreach (var cat in Enum.GetValues<PackingCategory>())
+                        {
+                            <option value="@cat">@cat</option>
+                        }
+                    </select>
+                </div>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-700">Item Name *</label>
+                <input @bind="_newRule.ItemName" placeholder="e.g., Trekking Poles" class="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none" />
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700">Base Quantity</label>
+                    <input type="number" min="1" @bind="_newRule.BaseQuantity" class="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none" />
+                </div>
+                <div class="flex flex-col justify-end gap-2 pb-1">
+                    <label class="flex items-center gap-2 text-xs font-medium text-slate-700">
+                        <input type="checkbox" @bind="_newRule.PerDay" class="rounded border-slate-300" />
+                        Multiply per tagged day
+                    </label>
+                    <label class="flex items-center gap-2 text-xs font-medium text-slate-700">
+                        <input type="checkbox" @bind="_newRule.IsEssential" class="rounded border-slate-300" />
+                        Mark Essential (2× readiness weight)
+                    </label>
+                </div>
+            </div>
+        </div>
+    </ChildContent>
+    <Footer>
+        <button type="button" @onclick="() => _modalOpen = false" class="rounded-md bg-slate-100 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200">Cancel</button>
+        <button type="button" @onclick="SaveRuleAsync" class="rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700">Save Rule</button>
+    </Footer>
+</RlModal>
+
+@code {
+    private List<PackingRule> _rules = [];
+    private string _tagFilter = "";
+    private bool _modalOpen;
+    private PackingRule _newRule = new();
+
+    private IEnumerable<PackingRule> FilteredRules => string.IsNullOrEmpty(_tagFilter)
+        ? _rules
+        : _rules.Where(r => r.Tag.ToString() == _tagFilter);
+
+    protected override async Task OnInitializedAsync() => _rules = await Repo.GetPackingRulesAsync();
+
+    private void OpenAddRuleModal()
+    {
+        _newRule = new PackingRule { Id = Guid.NewGuid(), BaseQuantity = 1, Category = PackingCategory.ActivitySpecific };
+        _modalOpen = true;
+    }
+
+    private async Task SaveRuleAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_newRule.ItemName)) return;
+        await Repo.SavePackingRuleAsync(_newRule);
+        _rules = await Repo.GetPackingRulesAsync();
+        _modalOpen = false;
+    }
+
+    private async Task DeleteRuleAsync(Guid id)
+    {
+        await Repo.DeletePackingRuleAsync(id);
+        _rules = await Repo.GetPackingRulesAsync();
+    }
+}

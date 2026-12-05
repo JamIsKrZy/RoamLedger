@@ -1,0 +1,215 @@
+@page "/trips"
+@attribute [Authorize]
+@inject ITripWorkspaceRepository Repo
+@inject ReadinessScoreService ReadinessEvaluator
+@inject NavigationManager Nav
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>All Trips — RoamLedger</PageTitle>
+
+<div class="space-y-6">
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+            <h1 class="text-xl font-bold text-slate-900">Your Trips &amp; Threshold Settings</h1>
+            <p class="text-xs text-slate-500">Manage multi-day trips, schedule gap tolerances, and overall budget caps.</p>
+        </div>
+        <button type="button" @onclick="OpenCreateModal"
+                class="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-blue-700">
+            <RlIcon Name="plus" Class="w-4 h-4" />
+            New Trip
+        </button>
+    </div>
+
+    @if (_loading)
+    {
+        <div class="text-sm text-slate-500">Loading trips...</div>
+    }
+    else if (_trips.Count == 0)
+    {
+        <RlEmptyState Icon="globe" Title="No trips yet" Description="Create a trip to begin planning your timeline, budget, and packing matrix." />
+    }
+    else
+    {
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+            @foreach (var trip in _trips)
+            {
+                var readiness = ReadinessEvaluator.Evaluate(trip);
+                <div class="flex flex-col justify-between rounded-md bg-white p-5 shadow-xs transition hover:shadow-sm">
+                    <div>
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <h2 class="text-base font-bold text-slate-900">@trip.Title</h2>
+                                <p class="mt-0.5 text-xs text-slate-500">@trip.Destination • @trip.StartDate.ToString("MMM d") – @trip.EndDate.ToString("MMM d, yyyy")</p>
+                            </div>
+                            <RlBadge Tone="@readiness.BadgeTone">@readiness.TotalScore% Ready</RlBadge>
+                        </div>
+
+                        <div class="mt-4 grid grid-cols-3 gap-2 rounded-md bg-slate-50 p-3 text-center">
+                            <div>
+                                <div class="text-[11px] text-slate-500">Days</div>
+                                <div class="text-sm font-bold text-slate-900">@trip.Days.Count</div>
+                            </div>
+                            <div>
+                                <div class="text-[11px] text-slate-500">Budget Cap</div>
+                                <div class="text-sm font-bold text-slate-900">@trip.TotalBudgetCap.ToString("N0") @trip.Currency</div>
+                            </div>
+                            <div>
+                                <div class="text-[11px] text-slate-500">Post-Flight Gap</div>
+                                <div class="text-sm font-bold text-slate-900">@trip.PostFlightBufferMinutes min</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
+                        <a href="@($"/?tripId={trip.Id}")"
+                           class="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:text-blue-700 hover:underline">
+                            <span>Open Workspace</span>
+                            <RlIcon Name="arrow-right" Class="w-3.5 h-3.5" />
+                        </a>
+                        <div class="flex items-center gap-1">
+                            <button type="button" @onclick="() => OpenEditModal(trip)"
+                                    class="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-blue-600">
+                                <RlIcon Name="edit" Class="w-4 h-4" />
+                            </button>
+                            <button type="button" @onclick="() => DeleteTripAsync(trip.Id)"
+                                    class="rounded-md p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600">
+                                <RlIcon Name="trash" Class="w-4 h-4" />
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+<RlModal IsOpen="_modalOpen" Title="@(_editing ? "Edit Trip Settings" : "Create Trip")" Size="md" OnClose="() => _modalOpen = false">
+    <ChildContent>
+        <div class="space-y-4">
+            <div>
+                <label class="block text-xs font-semibold text-slate-700">Title *</label>
+                <input @bind="_formTrip.Title" class="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none" />
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-700">Destination *</label>
+                <input @bind="_formTrip.Destination" class="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none" />
+            </div>
+            @if (!_editing)
+            {
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700">Start Date</label>
+                        <input type="date" value="@_startStr" @onchange="e => _startStr = e.Value?.ToString() ?? _startStr"
+                               class="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700">End Date</label>
+                        <input type="date" value="@_endStr" @onchange="e => _endStr = e.Value?.ToString() ?? _endStr"
+                               class="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none" />
+                    </div>
+                </div>
+            }
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700">Currency</label>
+                    <input @bind="_formTrip.Currency" maxlength="5" class="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm uppercase focus:border-blue-500 focus:outline-none" />
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700">Total Budget Cap</label>
+                    <input type="number" step="50" @bind="_formTrip.TotalBudgetCap" class="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none" />
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700">Default Tight Gap (min)</label>
+                    <input type="number" min="5" @bind="_formTrip.DefaultTightGapMinutes" class="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none" />
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700">Post-Flight Buffer (min)</label>
+                    <input type="number" min="15" @bind="_formTrip.PostFlightBufferMinutes" class="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none" />
+                </div>
+            </div>
+        </div>
+    </ChildContent>
+    <Footer>
+        <button type="button" @onclick="() => _modalOpen = false" class="rounded-md bg-slate-100 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200">Cancel</button>
+        <button type="button" @onclick="SaveTripAsync" class="rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700">Save</button>
+    </Footer>
+</RlModal>
+
+@code {
+    private bool _loading = true;
+    private CurrentUserInfo _currentUser = new(false, Guid.Empty, "", "", false);
+    private List<Trip> _trips = [];
+    private bool _modalOpen;
+    private bool _editing;
+    private Trip _formTrip = new();
+    private string _startStr = "";
+    private string _endStr = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        _currentUser = AuthClaimsHelper.Extract(state.User);
+        await LoadTripsAsync();
+    }
+
+    private async Task LoadTripsAsync()
+    {
+        _loading = true;
+        _trips = await Repo.GetTripsForUserAsync(_currentUser.UserId);
+        _loading = false;
+    }
+
+    private void OpenCreateModal()
+    {
+        _editing = false;
+        var s = DateOnly.FromDateTime(DateTime.Today.AddDays(10));
+        _formTrip = new Trip { Id = Guid.NewGuid(), Currency = "USD", DefaultTightGapMinutes = 30, PostFlightBufferMinutes = 75, TotalBudgetCap = 2000m };
+        _startStr = s.ToString("yyyy-MM-dd");
+        _endStr = s.AddDays(3).ToString("yyyy-MM-dd");
+        _modalOpen = true;
+    }
+
+    private void OpenEditModal(Trip t)
+    {
+        _editing = true;
+        _formTrip = new Trip
+        {
+            Id = t.Id,
+            Title = t.Title,
+            Destination = t.Destination,
+            StartDate = t.StartDate,
+            EndDate = t.EndDate,
+            Currency = t.Currency,
+            DefaultTightGapMinutes = t.DefaultTightGapMinutes,
+            PostFlightBufferMinutes = t.PostFlightBufferMinutes,
+            TotalBudgetCap = t.TotalBudgetCap,
+            Notes = t.Notes
+        };
+        _modalOpen = true;
+    }
+
+    private async Task SaveTripAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_formTrip.Title) || string.IsNullOrWhiteSpace(_formTrip.Destination)) return;
+        if (_editing)
+        {
+            await Repo.UpdateTripAsync(_formTrip, _currentUser.UserId, _currentUser.IsAdmin);
+        }
+        else
+        {
+            if (DateOnly.TryParse(_startStr, out var s)) _formTrip.StartDate = s;
+            if (DateOnly.TryParse(_endStr, out var e)) _formTrip.EndDate = e >= _formTrip.StartDate ? e : _formTrip.StartDate;
+            await Repo.CreateTripAsync(_formTrip);
+        }
+        _modalOpen = false;
+        await LoadTripsAsync();
+    }
+
+    private async Task DeleteTripAsync(Guid id)
+    {
+        await Repo.DeleteTripAsync(id, _currentUser.UserId, _currentUser.IsAdmin);
+        await LoadTripsAsync();
+    }
+}

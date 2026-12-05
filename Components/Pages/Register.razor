@@ -1,0 +1,40 @@
+@page "/register"
+@attribute [AllowAnonymous]
+
+<PageTitle>Create account — RoamLedger</PageTitle>
+
+<div class="mx-auto max-w-md rounded-md bg-white p-7 shadow-xs">
+    <div class="mb-6">
+        <h1 class="text-xl font-bold text-slate-900">Create your account</h1>
+        <p class="mt-1 text-sm text-slate-500">Your trips and planning data will be private to your account.</p>
+    </div>
+    @if (!string.IsNullOrWhiteSpace(Error))
+    {
+        <p role="alert" class="mb-4 rounded-md bg-rose-50 px-3 py-2 text-sm text-rose-700">@Error</p>
+    }
+    <form action="/auth/register" method="post" class="space-y-4">
+        <div>
+            <label for="displayName" class="block text-xs font-semibold text-slate-700">Your name</label>
+            <input id="displayName" name="displayName" autocomplete="name" maxlength="120" required
+                   class="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none" />
+        </div>
+        <div>
+            <label for="email" class="block text-xs font-semibold text-slate-700">Email</label>
+            <input id="email" name="email" type="email" autocomplete="email" maxlength="200" required
+                   class="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none" />
+        </div>
+        <div>
+            <label for="password" class="block text-xs font-semibold text-slate-700">Password</label>
+            <input id="password" name="password" type="password" autocomplete="new-password" minlength="6" required
+                   class="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none" />
+            <p class="mt-1 text-xs text-slate-500">Use at least 6 characters.</p>
+        </div>
+        <button type="submit" class="w-full rounded-md bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">Create account</button>
+    </form>
+    <p class="mt-5 text-center text-sm text-slate-500">Already registered? <a href="/login" class="font-semibold text-blue-600 hover:underline">Sign in</a></p>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? Error { get; set; }
+}

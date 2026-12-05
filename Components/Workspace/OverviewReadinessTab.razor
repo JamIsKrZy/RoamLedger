@@ -1,0 +1,178 @@
+<div class="space-y-6">
+    <!-- Top Readiness Hero + Gauge -->
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div class="rounded-md bg-white p-6 shadow-xs flex flex-col items-center justify-between">
+            <div class="w-full flex items-center justify-between">
+                <div>
+                    <h2 class="text-base font-semibold text-slate-900">Trip Readiness Score</h2>
+                    <p class="text-xs text-slate-500">Weighted across schedule, vault, packing &amp; budget</p>
+                </div>
+                <RlBadge Tone="@Report.BadgeTone">@Report.ReadinessLabel</RlBadge>
+            </div>
+
+            <div class="my-2 w-full max-w-[260px]">
+                <ApexChart TItem="ScoreGaugePoint"
+                           Options="GaugeOptions"
+                           Height="230">
+                    <ApexPointSeries TItem="ScoreGaugePoint"
+                                     Items="GaugeData"
+                                     Name="Readiness"
+                                     SeriesType="SeriesType.RadialBar"
+                                     XValue="@(e => e.Label)"
+                                     YValue="@(e => e.Value)" />
+                </ApexChart>
+            </div>
+
+            <p class="text-center text-xs text-slate-500">
+                @(Report.ActionItems.Count == 0
+                    ? "All checks passed! Your itinerary, bookings, packing, and budget are aligned."
+                    : $"{Report.ActionItems.Count} recommended check(s) can boost your readiness score.")
+            </p>
+        </div>
+
+        <!-- 4 Pillars Breakdown -->
+        <div class="lg:col-span-2 rounded-md bg-white p-6 shadow-xs flex flex-col justify-between">
+            <div>
+                <h2 class="text-base font-semibold text-slate-900">Readiness Pillars Breakdown</h2>
+                <p class="text-xs text-slate-500">Live diagnostics computed from your itinerary, packing matrix, budget &amp; vault</p>
+            </div>
+
+            <div class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                @foreach (var pillar in Report.Pillars)
+                {
+                    var tone = pillar.Percentage >= 85 ? "emerald" : pillar.Percentage >= 60 ? "blue" : pillar.Percentage >= 35 ? "amber" : "rose";
+                    <div class="rounded-md bg-slate-50 p-4">
+                        <div class="flex items-center justify-between">
+                            <span class="text-sm font-semibold text-slate-800">@pillar.Name</span>
+                            <span class="text-sm font-bold text-slate-900">@pillar.Score<span class="text-xs font-normal text-slate-500">/@pillar.MaxScore</span></span>
+                        </div>
+                        <div class="mt-2.5">
+                            <RlProgressBar Percent="@pillar.Percentage" Tone="@tone" />
+                        </div>
+                        <p class="mt-2 text-xs text-slate-600">@pillar.Summary</p>
+                    </div>
+                }
+            </div>
+
+            <div class="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4 border-t border-slate-100 pt-4">
+                <div>
+                    <div class="text-xs text-slate-500">Trip Days</div>
+                    <div class="text-lg font-bold text-slate-900">@Trip.Days.Count</div>
+                </div>
+                <div>
+                    <div class="text-xs text-slate-500">Timeline Items</div>
+                    <div class="text-lg font-bold text-slate-900">@Audit.TotalItems</div>
+                </div>
+                <div>
+                    <div class="text-xs text-slate-500">Packed Items</div>
+                    <div class="text-lg font-bold text-slate-900">@Trip.PackingItems.Count(p => p.IsPacked)/@Trip.PackingItems.Count</div>
+                </div>
+                <div>
+                    <div class="text-xs text-slate-500">Spent / Cap</div>
+                    <div class="text-lg font-bold @(Budget.IsOverTotalCap ? "text-rose-600" : "text-slate-900")">
+                        @Budget.TotalActualSpent.ToString("N0") <span class="text-xs font-normal text-slate-500">/ @Budget.TripBudgetCap.ToString("N0") @Trip.Currency</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Actionable Checklist -->
+    <div class="rounded-md bg-white p-6 shadow-xs">
+        <div class="flex items-center justify-between">
+            <div>
+                <h3 class="text-base font-semibold text-slate-900">Actionable Pre-Trip Checklist</h3>
+                <p class="text-xs text-slate-500">Resolve high-impact warnings first to maximize your readiness score</p>
+            </div>
+        </div>
+
+        @if (Report.ActionItems.Count == 0)
+        {
+            <div class="mt-4 flex items-center gap-3 rounded-md bg-emerald-50 p-4 text-emerald-800">
+                <RlIcon Name="check-circle" Class="w-5 h-5 shrink-0 text-emerald-600" />
+                <div class="text-sm font-medium">Everything looks solid — zero overlaps, tight gaps, or missing essential preparations.</div>
+            </div>
+        }
+        else
+        {
+            <div class="mt-4 divide-y divide-slate-100">
+                @foreach (var action in Report.ActionItems)
+                {
+                    var badgeTone = action.Severity switch
+                    {
+                        "critical" => "rose",
+                        "warning" => "amber",
+                        _ => "blue"
+                    };
+                    var icon = action.Severity == "critical" ? "alert-octagon" : "alert-triangle";
+
+                    <div class="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                        <div class="flex items-start gap-3">
+                            <span class="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md @(action.Severity == "critical" ? "bg-rose-50 text-rose-600" : action.Severity == "warning" ? "bg-amber-50 text-amber-600" : "bg-blue-50 text-blue-600")">
+                                <RlIcon Name="@icon" Class="w-4 h-4" />
+                            </span>
+                            <div>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="text-sm font-semibold text-slate-900">@action.Title</span>
+                                    <RlBadge Tone="@badgeTone">+@action.PotentialPoints pts</RlBadge>
+                                </div>
+                                <p class="mt-0.5 text-xs text-slate-600">@action.Description</p>
+                            </div>
+                        </div>
+                        <button type="button"
+                                @onclick="() => OnNavigateTab.InvokeAsync(action.TargetTab)"
+                                class="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-blue-50 hover:text-blue-700">
+                            <span>Open @FormatTabName(action.TargetTab)</span>
+                            <RlIcon Name="arrow-right" Class="w-3.5 h-3.5" />
+                        </button>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Trip Trip { get; set; } = default!;
+    [Parameter, EditorRequired] public TripReadinessReport Report { get; set; } = default!;
+    [Parameter, EditorRequired] public TimelineAuditResult Audit { get; set; } = default!;
+    [Parameter, EditorRequired] public TripBudgetSummary Budget { get; set; } = default!;
+    [Parameter] public EventCallback<string> OnNavigateTab { get; set; }
+
+    public record ScoreGaugePoint(string Label, decimal Value);
+
+    private List<ScoreGaugePoint> GaugeData => [new("Readiness", Report.TotalScore)];
+
+    private ApexChartOptions<ScoreGaugePoint> GaugeOptions => new()
+    {
+        Colors = [Report.TotalScore >= 85 ? "#10b981" : Report.TotalScore >= 65 ? "#2563eb" : Report.TotalScore >= 40 ? "#f59e0b" : "#f43f5e"],
+        PlotOptions = new PlotOptions
+        {
+            RadialBar = new PlotOptionsRadialBar
+            {
+                Hollow = new Hollow { Size = "65%" },
+                DataLabels = new RadialBarDataLabels
+                {
+                    Name = new RadialBarDataLabelsName { Show = true, FontSize = "12px", Color = "#64748b" },
+                    Value = new RadialBarDataLabelsValue
+                    {
+                        Show = true,
+                        FontSize = "28px",
+                        FontWeight = "700",
+                        Color = "#0f172a",
+                        Formatter = "function(val) { return Math.round(val) + '%'; }"
+                    }
+                }
+            }
+        }
+    };
+
+    private static string FormatTabName(string tab) => tab switch
+    {
+        "timeline" => "Timeline",
+        "packing" => "Packing Matrix",
+        "budget" => "Budget",
+        "vault" => "Booking Vault",
+        _ => "Section"
+    };
+}

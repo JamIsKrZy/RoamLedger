@@ -1,0 +1,40 @@
+@page "/guide"
+@attribute [Authorize]
+
+<PageTitle>Getting Started Guide — RoamLedger</PageTitle>
+
+<div class="mx-auto max-w-3xl space-y-6">
+    <div class="rounded-md bg-white p-6 shadow-xs">
+        <p class="text-xs font-bold uppercase tracking-wider text-blue-600">RoamLedger guide</p>
+        <h1 class="mt-1 text-2xl font-bold text-slate-900">Plan a trip from start to ready</h1>
+        <p class="mt-2 text-sm text-slate-600">Each account has its own private trip workspace. Start with a trip, then use the tabs to build a realistic and complete plan.</p>
+    </div>
+
+    <div class="grid gap-4 sm:grid-cols-2">
+        <section class="rounded-md bg-white p-5 shadow-xs">
+            <h2 class="font-semibold text-slate-900">1. Create a trip</h2>
+            <p class="mt-2 text-sm text-slate-600">Set a title, destination, dates, currency, and overall budget. RoamLedger creates one planning day for each date.</p>
+        </section>
+        <section class="rounded-md bg-white p-5 shadow-xs">
+            <h2 class="font-semibold text-slate-900">2. Build your timeline</h2>
+            <p class="mt-2 text-sm text-slate-600">Add flights, stays, transfers, and activities to each day. The timeline flags overlaps and tight transfer gaps so you can adjust before you travel.</p>
+        </section>
+        <section class="rounded-md bg-white p-5 shadow-xs">
+            <h2 class="font-semibold text-slate-900">3. Track budget and bookings</h2>
+            <p class="mt-2 text-sm text-slate-600">Set category budgets and record expenses. Save confirmation details in Booking Vault and link them to timeline activities where useful.</p>
+        </section>
+        <section class="rounded-md bg-white p-5 shadow-xs">
+            <h2 class="font-semibold text-slate-900">4. Get ready to go</h2>
+            <p class="mt-2 text-sm text-slate-600">Auto-Packing suggests gear based on activities in your itinerary. Mark items packed, add your own essentials, and use the overview to check trip readiness.</p>
+        </section>
+    </div>
+
+    <div class="flex flex-wrap gap-3">
+        <a href="/" class="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
+            <RlIcon Name="compass" Class="w-4 h-4" /> Open workspace
+        </a>
+        <a href="/trips" class="inline-flex items-center gap-2 rounded-md bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-xs hover:bg-slate-50">
+            View my trips
+        </a>
+    </div>
+</div>

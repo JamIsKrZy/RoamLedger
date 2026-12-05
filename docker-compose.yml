@@ -1,0 +1,33 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: roamledger-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-roamledger}
+      POSTGRES_USER: ${POSTGRES_USER:-roamledger}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-roamledger_dev}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - roamledger_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-roamledger} -d ${POSTGRES_DB:-roamledger}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Optional lightweight database viewer: run with `docker compose --profile tools up -d`
+  adminer:
+    image: adminer:4
+    container_name: roamledger-adminer
+    restart: unless-stopped
+    profiles: ["tools"]
+    ports:
+      - "8081:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  roamledger_pgdata:

@@ -1,0 +1,321 @@
+@inject IJSRuntime JS
+
+<div class="space-y-5">
+    <!-- Missing Bookings Alert -->
+    @if (UnlinkedBookableItems.Any())
+    {
+        <div class="rounded-md bg-amber-50 p-4 shadow-xs">
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div class="flex items-start gap-3">
+                    <span class="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-amber-100 text-amber-700">
+                        <RlIcon Name="alert-triangle" Class="w-4 h-4" />
+                    </span>
+                    <div>
+                        <h3 class="text-sm font-semibold text-amber-950">@UnlinkedBookableItems.Count scheduled item(s) still need a confirmation reference</h3>
+                        <p class="mt-0.5 text-xs text-amber-800">
+                            Missing: @string.Join(", ", UnlinkedBookableItems.Take(3).Select(i => i.Title))@(UnlinkedBookableItems.Count > 3 ? "..." : "")
+                        </p>
+                    </div>
+                </div>
+                <button type="button" @onclick="() => OpenAddModal(UnlinkedBookableItems.First())"
+                        class="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-700">
+                    <RlIcon Name="plus" Class="w-4 h-4" />
+                    Add &amp; Link Booking
+                </button>
+            </div>
+        </div>
+    }
+
+    <!-- Search & Filter Bar -->
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div class="flex flex-1 flex-wrap items-center gap-2.5">
+            <div class="relative flex-1 min-w-[220px] max-w-md">
+                <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-400">
+                    <RlIcon Name="search" Class="w-4 h-4" />
+                </span>
+                <input @bind="_searchTerm" @bind:event="oninput"
+                       placeholder="Search confirmation code, airline, hotel..."
+                       class="w-full rounded-md bg-white py-2 pl-9 pr-3 text-sm shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-500/30" />
+            </div>
+            <select @bind="_typeFilter" class="rounded-md bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-2xs focus:outline-none">
+                <option value="">All Booking Types</option>
+                @foreach (var bt in Enum.GetValues<BookingType>())
+                {
+                    <option value="@bt">@bt</option>
+                }
+            </select>
+        </div>
+
+        <button type="button" @onclick="() => OpenAddModal(null)"
+                class="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-blue-700">
+            <RlIcon Name="plus" Class="w-4 h-4" />
+            Add Confirmation
+        </button>
+    </div>
+
+    <!-- Vault Cards Grid -->
+    @if (!FilteredBookings.Any())
+    {
+        <RlEmptyState Icon="shield-check"
+                      Title="No confirmation references stored"
+                      Description="Keep flight PNRs, hotel confirmations, rail passes, and insurance numbers in one searchable vault.">
+            <ActionContent>
+                <button type="button" @onclick="() => OpenAddModal(null)"
+                        class="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700">
+                    <RlIcon Name="plus" Class="w-4 h-4" />
+                    Add First Confirmation
+                </button>
+            </ActionContent>
+        </RlEmptyState>
+    }
+    else
+    {
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+            @foreach (var booking in FilteredBookings)
+            {
+                var statusTone = booking.Status switch
+                {
+                    BookingStatus.Confirmed => "emerald",
+                    BookingStatus.Pending => "amber",
+                    _ => "rose"
+                };
+                var linkedItems = Trip.Days.SelectMany(d => d.Items).Where(i => i.BookingReferenceId == booking.Id).ToList();
+
+                <div class="flex flex-col justify-between rounded-md bg-white p-5 shadow-xs transition hover:shadow-sm">
+                    <div>
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <span class="inline-flex h-8 w-8 items-center justify-center rounded-md bg-blue-50 text-blue-600">
+                                    <RlIcon Name="@BookingIcon(booking.BookingType)" Class="w-4 h-4" />
+                                </span>
+                                <div>
+                                    <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">@booking.BookingType • @booking.Provider</div>
+                                    <h4 class="text-sm font-semibold text-slate-900">@booking.Title</h4>
+                                </div>
+                            </div>
+                            <RlBadge Tone="@statusTone">@booking.Status</RlBadge>
+                        </div>
+
+                        <!-- Copyable Code Box -->
+                        <div class="mt-4 flex items-center justify-between rounded-md bg-slate-50 px-3.5 py-2.5">
+                            <div>
+                                <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Confirmation Code</div>
+                                <div class="font-mono text-base font-bold tracking-wider text-slate-900">@booking.ConfirmationCode</div>
+                            </div>
+                            <button type="button" @onclick="() => CopyCodeAsync(booking)"
+                                    class="inline-flex items-center gap-1.5 rounded-md bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-100">
+                                <RlIcon Name="copy" Class="w-3.5 h-3.5" />
+                                @(_copiedBookingId == booking.Id ? "Copied!" : "Copy")
+                            </button>
+                        </div>
+
+                        <div class="mt-3 space-y-1 text-xs text-slate-600">
+                            @if (!string.IsNullOrWhiteSpace(booking.TerminalGateOrSeat))
+                            {
+                                <div><span class="font-medium text-slate-700">Details:</span> @booking.TerminalGateOrSeat</div>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(booking.ContactInfo))
+                            {
+                                <div><span class="font-medium text-slate-700">Support:</span> @booking.ContactInfo</div>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(booking.Notes))
+                            {
+                                <div class="text-slate-500">@booking.Notes</div>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
+                        <span class="text-xs text-slate-500">
+                            @(linkedItems.Count > 0 ? $"Linked to {linkedItems.Count} timeline item(s)" : "Not linked to a timeline item")
+                        </span>
+                        <div class="flex items-center gap-1">
+                            <button type="button" @onclick="() => OpenEditModal(booking)"
+                                    class="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-blue-600">
+                                <RlIcon Name="edit" Class="w-4 h-4" />
+                            </button>
+                            <button type="button" @onclick="() => OnDeleteBooking.InvokeAsync(booking.Id)"
+                                    class="rounded-md p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600">
+                                <RlIcon Name="trash" Class="w-4 h-4" />
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+<RlModal IsOpen="_modalOpen" Title="@(_editing ? "Edit Confirmation" : "Add Confirmation to Vault")" Size="lg" OnClose="() => _modalOpen = false">
+    <ChildContent>
+        <div class="space-y-4">
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700">Booking Type</label>
+                    <select @bind="_formBooking.BookingType" class="mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none">
+                        @foreach (var bt in Enum.GetValues<BookingType>())
+                        {
+                            <option value="@bt">@bt</option>
+                        }
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700">Status</label>
+                    <select @bind="_formBooking.Status" class="mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none">
+                        @foreach (var st in Enum.GetValues<BookingStatus>())
+                        {
+                            <option value="@st">@st</option>
+                        }
+                    </select>
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-700">Title *</label>
+                <input @bind="_formBooking.Title" placeholder="e.g., Hotel Gracery Shinjuku or ANA NH 820"
+                       class="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none" />
+            </div>
+
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700">Provider / Carrier</label>
+                    <input @bind="_formBooking.Provider" placeholder="e.g., ANA, Booking.com, JR East"
+                           class="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none" />
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700">Confirmation / PNR Code *</label>
+                    <input @bind="_formBooking.ConfirmationCode" placeholder="e.g., XYZ-9182K"
+                           class="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 font-mono text-sm uppercase focus:border-blue-500 focus:outline-none" />
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700">Terminal / Gate / Seat / Room</label>
+                    <input @bind="_formBooking.TerminalGateOrSeat" class="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none" />
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700">Support Phone / Email</label>
+                    <input @bind="_formBooking.ContactInfo" class="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none" />
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-700">Link to Timeline Item (optional)</label>
+                <select @bind="_linkItineraryIdStr" class="mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none">
+                    <option value="">-- Don't link right now --</option>
+                    @foreach (var item in Trip.Days.OrderBy(d => d.DayNumber).SelectMany(d => d.Items.Select(i => (d.DayNumber, i))))
+                    {
+                        <option value="@item.i.Id">Day @item.DayNumber: @item.i.Title</option>
+                    }
+                </select>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-700">Notes</label>
+                <textarea rows="2" @bind="_formBooking.Notes" class="mt-1 w-full rounded-md border border-slate-200 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"></textarea>
+            </div>
+        </div>
+    </ChildContent>
+    <Footer>
+        <button type="button" @onclick="() => _modalOpen = false" class="rounded-md bg-slate-100 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200">Cancel</button>
+        <button type="button" @onclick="SaveBookingAsync" class="rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700">Save Confirmation</button>
+    </Footer>
+</RlModal>
+
+@code {
+    [Parameter, EditorRequired] public Trip Trip { get; set; } = default!;
+    [Parameter] public EventCallback<(BookingReference Booking, Guid? LinkItineraryItemId)> OnSaveBooking { get; set; }
+    [Parameter] public EventCallback<Guid> OnDeleteBooking { get; set; }
+
+    private string _searchTerm = "";
+    private string _typeFilter = "";
+    private Guid? _copiedBookingId;
+    private bool _modalOpen;
+    private bool _editing;
+    private BookingReference _formBooking = new();
+    private string _linkItineraryIdStr = "";
+
+    private List<ItineraryItem> UnlinkedBookableItems => Trip.Days
+        .SelectMany(d => d.Items)
+        .Where(i => (i.RequiresBooking || i.ItemType is ScheduleItemType.Flight or ScheduleItemType.Lodging) && i.BookingReferenceId is null)
+        .ToList();
+
+    private IEnumerable<BookingReference> FilteredBookings => Trip.Bookings
+        .Where(b => string.IsNullOrEmpty(_typeFilter) || b.BookingType.ToString() == _typeFilter)
+        .Where(b => string.IsNullOrWhiteSpace(_searchTerm)
+            || b.Title.Contains(_searchTerm, StringComparison.OrdinalIgnoreCase)
+            || b.Provider.Contains(_searchTerm, StringComparison.OrdinalIgnoreCase)
+            || b.ConfirmationCode.Contains(_searchTerm, StringComparison.OrdinalIgnoreCase));
+
+    private void OpenAddModal(ItineraryItem? itemToLink)
+    {
+        _editing = false;
+        _formBooking = new BookingReference
+        {
+            Id = Guid.NewGuid(),
+            TripId = Trip.Id,
+            Title = itemToLink?.Title ?? "",
+            BookingType = itemToLink?.ItemType switch
+            {
+                ScheduleItemType.Flight => BookingType.Flight,
+                ScheduleItemType.Lodging => BookingType.Hotel,
+                ScheduleItemType.Transit => BookingType.RailTransit,
+                _ => BookingType.TourActivity
+            },
+            Status = BookingStatus.Confirmed
+        };
+        _linkItineraryIdStr = itemToLink?.Id.ToString() ?? "";
+        _modalOpen = true;
+    }
+
+    private void OpenEditModal(BookingReference b)
+    {
+        _editing = true;
+        _formBooking = new BookingReference
+        {
+            Id = b.Id,
+            TripId = b.TripId,
+            Title = b.Title,
+            BookingType = b.BookingType,
+            Provider = b.Provider,
+            ConfirmationCode = b.ConfirmationCode,
+            Status = b.Status,
+            CheckInOrEventTime = b.CheckInOrEventTime,
+            TerminalGateOrSeat = b.TerminalGateOrSeat,
+            ContactInfo = b.ContactInfo,
+            BookingUrl = b.BookingUrl,
+            Notes = b.Notes
+        };
+        _linkItineraryIdStr = "";
+        _modalOpen = true;
+    }
+
+    private async Task SaveBookingAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_formBooking.Title) || string.IsNullOrWhiteSpace(_formBooking.ConfirmationCode)) return;
+        Guid? linkId = Guid.TryParse(_linkItineraryIdStr, out var id) ? id : null;
+        await OnSaveBooking.InvokeAsync((_formBooking, linkId));
+        _modalOpen = false;
+    }
+
+    private async Task CopyCodeAsync(BookingReference booking)
+    {
+        await JS.InvokeVoidAsync("roamLedgerCopyText", booking.ConfirmationCode);
+        _copiedBookingId = booking.Id;
+        StateHasChanged();
+        await Task.Delay(1600);
+        if (_copiedBookingId == booking.Id)
+        {
+            _copiedBookingId = null;
+        }
+    }
+
+    private static string BookingIcon(BookingType t) => t switch
+    {
+        BookingType.Flight => "plane",
+        BookingType.Hotel => "hotel",
+        BookingType.RailTransit => "train",
+        _ => "shield-check"
+    };
+}
