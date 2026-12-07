@@ -108,9 +108,10 @@ dotnet ef database update
 
 The repository includes a multi-stage `Dockerfile` for the .NET 10 app. In Render, create a **Web Service**, connect this repository, and select **Docker** as the runtime. Render will build the image from the repository root. The container listens on `0.0.0.0:$PORT` (falling back to `8080` for local runs), so no fixed Render port needs to be configured.
 
-Set these environment variables in the Render service:
+Render's PostgreSQL integration provides `DATABASE_URL` as a PostgreSQL URL; the app converts it to an Npgsql connection string and prioritizes it over `ConnectionStrings__DefaultConnection`. Alternatively, set the following variables in the Render service:
 
-- `ConnectionStrings__DefaultConnection`: PostgreSQL Npgsql connection string, for example `Host=<host>;Port=5432;Database=<database>;Username=<user>;Password=<password>;SSL Mode=Require`. Use the internal connection details from your Render PostgreSQL instance.
+- `DATABASE_URL`: PostgreSQL URL, for example `postgresql://<user>:<password>@<host>:5432/<database>?sslmode=require`.
+- `ConnectionStrings__DefaultConnection`: alternatively, an Npgsql connection string such as `Host=<host>;Port=5432;Database=<database>;Username=<user>;Password=<password>;SSL Mode=Require`.
 - `Database__SeedDemoData`: `false` for production.
 
 To build and smoke-test the image locally:

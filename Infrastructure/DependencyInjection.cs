@@ -1,3 +1,4 @@
+using System.Web;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -163,7 +164,7 @@ public static class DependencyInjection
         var envUrl = configuration["DATABASE_URL"];
         if (!string.IsNullOrWhiteSpace(envUrl))
         {
-            return envUrl;
+            return ParseDatabaseUrl(envUrl);
         }
 
         string raw = string.Equals(dbOptions.Provider, DatabaseProviders.Supabase, StringComparison.OrdinalIgnoreCase)
@@ -189,5 +190,49 @@ public static class DependencyInjection
         }
 
         return raw;
+    }
+
+    private static string ParseDatabaseUrl(string value)
+    {
+        var isPostgresUrl =
+            value.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase) ||
+            value.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase);
+        if (!isPostgresUrl)
+        {
+            return value;
+        }
+
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || string.IsNullOrWhiteSpace(uri.Host))
+        {
+            throw new FormatException("DATABASE_URL must be a valid PostgreSQL connection URL.");
+        }
+
+        var userInfo = uri.UserInfo;
+        var separator = userInfo.IndexOf(':');
+        var database = Uri.UnescapeDataString(uri.AbsolutePath.Trim('/'));
+        if (separator <= 0 || string.IsNullOrWhiteSpace(database))
+        {
+            throw new FormatException("DATABASE_URL must include a database name and username/password.");
+        }
+
+        var connectionString = new NpgsqlConnectionStringBuilder
+        {
+            Host = uri.Host,
+            Port = uri.IsDefaultPort ? 5432 : uri.Port,
+            Database = database,
+            Username = Uri.UnescapeDataString(userInfo[..separator]),
+            Password = Uri.UnescapeDataString(userInfo[(separator + 1)..])
+        };
+
+        var query = HttpUtility.ParseQueryString(uri.Query);
+        foreach (var key in query.AllKeys)
+        {
+            if (key is not null)
+            {
+                connectionString[key] = query[key] ?? string.Empty;
+            }
+        }
+
+        return connectionString.ConnectionString;
     }
 }

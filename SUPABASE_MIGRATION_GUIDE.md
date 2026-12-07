@@ -10,7 +10,7 @@ RoamLedger's persistence layer is abstracted behind Dependency Injection so movi
    All Blazor pages and domain services depend solely on `ITripWorkspaceRepository`, never directly on EF Core or `Npgsql`.
 2. **Configuration & Provider Switching (`Infrastructure/Options/DatabaseOptions.cs` + `Infrastructure/DependencyInjection.cs`)**  
    `AddRoamLedgerInfrastructure(configuration)` reads `Database:Provider` (`"LocalPostgres"` or `"Supabase"`):
-   - Selects `ConnectionStrings:DefaultConnection` or `ConnectionStrings:SupabaseConnection` (or `DATABASE_URL` environment variable).
+   - Selects `ConnectionStrings:DefaultConnection` or `ConnectionStrings:SupabaseConnection` (or `DATABASE_URL` environment variable; PostgreSQL URI formats are converted to Npgsql connection strings).
    - Automatically enforces `SSL Mode=Require` for Supabase.
    - Configures Npgsql for **Supabase Supavisor Transaction Pooler** (`NoResetOnClose = true`, `MaxAutoPrepare = 0`) when `Database:UseTransactionPooler = true`.
 3. **PostgreSQL-Native Schema (`Infrastructure/Persistence/RoamLedgerDbContext.cs`)**  
