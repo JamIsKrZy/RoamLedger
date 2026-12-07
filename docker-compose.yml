@@ -1,4 +1,20 @@
 services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: roamledger:local
+    container_name: roamledger-web
+    restart: unless-stopped
+    environment:
+      PORT: 8080
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-roamledger};Username=${POSTGRES_USER:-roamledger};Password=${POSTGRES_PASSWORD:-roamledger_dev}"
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   postgres:
     image: postgres:17-alpine
     container_name: roamledger-postgres

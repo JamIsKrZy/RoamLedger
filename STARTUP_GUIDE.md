@@ -12,7 +12,7 @@ RoamLedger is a **.NET 10 Blazor Web App** using **Tailwind CSS v4**, **Blazor-A
 
 ---
 
-## 1. Start the Local PostgreSQL Database (Docker)
+## 1. Start the Local Stack (Docker Compose)
 
 From the repository root (`RoamLedger/`):
 
@@ -23,7 +23,7 @@ docker compose up -d
 
 > **Linux permission note:** If `docker compose` reports `permission denied while trying to connect to the docker API`, either run with `sudo docker compose up -d` or add your user to the `docker` group (`sudo usermod -aG docker $USER` and re-login).
 
-Verify PostgreSQL is healthy:
+Compose builds and starts the web app and PostgreSQL. Open the app at `http://localhost:8080` (or the host port set by `APP_PORT`). Verify both services are running:
 
 ```bash
 docker compose ps
@@ -44,7 +44,9 @@ Adminer login details (matching `.env.example` / `appsettings.json`):
 
 ---
 
-## 2. Run the Application
+## 2. Run the Application from the Host (Optional)
+
+Use this instead of the Compose `web` service when developing the app directly. Keep the Compose PostgreSQL service running:
 
 ```bash
 dotnet run
@@ -101,3 +103,22 @@ dotnet ef database update
 - **App starts with "PostgreSQL Database Unavailable":** Ensure `docker compose up -d` succeeded and port `5432` is listening (`localhost:5432`), then click **Retry Connection** in the browser.
 - **Port 5432 already in use:** Change `POSTGRES_PORT=5433` in `.env` and update `Port=5433` in `appsettings.json` (`ConnectionStrings:DefaultConnection`).
 - **Reset demo data:** Run `docker compose down -v && docker compose up -d`, then restart `dotnet run`.
+
+## 6. Deploying with Docker on Render
+
+The repository includes a multi-stage `Dockerfile` for the .NET 10 app. In Render, create a **Web Service**, connect this repository, and select **Docker** as the runtime. Render will build the image from the repository root. The container listens on `0.0.0.0:$PORT` (falling back to `8080` for local runs), so no fixed Render port needs to be configured.
+
+Set these environment variables in the Render service:
+
+- `ConnectionStrings__DefaultConnection`: PostgreSQL Npgsql connection string, for example `Host=<host>;Port=5432;Database=<database>;Username=<user>;Password=<password>;SSL Mode=Require`. Use the internal connection details from your Render PostgreSQL instance.
+- `Database__SeedDemoData`: `false` for production.
+
+To build and smoke-test the image locally:
+
+```bash
+docker build -t roamledger .
+docker run --rm -e PORT=8080 -p 8080:8080 roamledger
+curl -i http://localhost:8080/
+```
+
+The app can start while PostgreSQL is unavailable, but database-backed features need a reachable database configured before deployment.

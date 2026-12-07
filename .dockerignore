@@ -1,0 +1,9 @@
+.git
+.gitignore
+.env
+.vscode
+.vs
+**/bin
+**/obj
+**/node_modules
+Tests
